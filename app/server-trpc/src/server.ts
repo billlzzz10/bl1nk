@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import cors from '@fastify/cors';
-import sse from '@fastify/sse-v2';
+import sse from 'fastify-sse-v2';
 import { z } from 'zod';
 import { zChatThread, zChatMessage } from './types/chat.js';
 import { zExportRequest } from './types/share.js';
+
+import Fastify, { FastifyRequest, FastifyReply } from 'fastify';
 
 const app = Fastify({ logger: true });
 await app.register(cors, { 
@@ -21,7 +23,7 @@ const threads = new Map<string, z.infer<typeof zChatThread>>();
 const messages = new Map<string, z.infer<typeof zChatMessage>>();
 
 // Threads
-app.post('/threads', async (req, reply) => {
+app.post('/threads', async (req: FastifyRequest, reply: FastifyReply) => {
   try {
     const body = (req.body ?? {}) as any;
     const schema = z.object({
@@ -44,21 +46,21 @@ app.post('/threads', async (req, reply) => {
   }
 });
 
-app.get('/threads/:id', async (req, reply) => {
+app.get('/threads/:id', async (req: FastifyRequest, reply: FastifyReply) => {
   const id = (req.params as any).id as string;
   const th = threads.get(id);
   if (!th) return reply.code(404).send({ error: 'Not found' });
   return th;
 });
 
-app.get('/threads', async (req) => {
+app.get('/threads', async (req: FastifyRequest) => {
   const { workspaceId } = (req.query as any) as { workspaceId?: string };
   const list = Array.from(threads.values()).filter((t) => !workspaceId || t.workspaceId === workspaceId);
   return list;
 });
 
 // Messages
-app.post('/messages', async (req, reply) => {
+app.post('/messages', async (req: FastifyRequest, reply: FastifyReply) => {
   const schema = z.object({ threadId: z.string().uuid(), workspaceId: z.string().uuid(), text: z.string().min(1), parentId: z.string().uuid().optional(), meta: z.record(z.any()).optional() });
   const input = schema.parse((req.body ?? {}) as any);
   const id = crypto.randomUUID();
@@ -68,14 +70,14 @@ app.post('/messages', async (req, reply) => {
   return reply.code(201).send({ messageId: id });
 });
 
-app.get('/messages', async (req) => {
+app.get('/messages', async (req: FastifyRequest) => {
   const { threadId } = (req.query as any) as { threadId?: string };
   const list = Array.from(messages.values()).filter((m) => !threadId || m.threadId === threadId);
   return list;
 });
 
 // SSE streaming demo (placeholder)
-app.get('/messages/stream/:id', async (req, reply) => {
+app.get('/messages/stream/:id', async (req: FastifyRequest, reply: FastifyReply) => {
   const id = (req.params as any).id as string;
   
   req.raw.on('close', () => {
@@ -87,12 +89,12 @@ app.get('/messages/stream/:id', async (req, reply) => {
     setTimeout(() => reply.sse({ data: JSON.stringify({ id, delta: ' world', done: false }) }), 200);
     setTimeout(() => reply.sse({ data: JSON.stringify({ id, done: true }) }), 400);
   } catch (error) {
-    reply.log.error('SSE streaming error:', error);
+    reply.log.error({ err: error }, 'SSE streaming error:');
   }
 });
 
 // Export job stub
-app.post('/export', async (req, reply) => {
+app.post('/export', async (req: FastifyRequest, reply: FastifyReply) => {
   const input = zExportRequest.parse((req.body ?? {}) as any);
   return reply.code(202).send({ jobId: crypto.randomUUID(), request: input });
 });
